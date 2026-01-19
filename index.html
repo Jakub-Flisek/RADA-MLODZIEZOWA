@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Interaktywna Mapa Punktów Wolontariatu – Polska</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  text-align: center;
+  background-color: #fff;
+}
+
+#map {
+  width: 80%;
+  height: 600px;
+  margin: 20px auto;
+  border: 2px solid #ccc;
+  border-radius: 10px;
+}
+
+#search {
+  margin: 10px;
+  padding: 6px;
+  width: 320px;
+}
+
+#results {
+  list-style: none;
+  padding: 0;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.result-item {
+  cursor: pointer;
+  padding: 6px;
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #ddd;
+}
+
+.result-item:hover {
+  background-color: #e9ecef;
+}
+
+.leaflet-popup-content-wrapper {
+  max-width: 500px;     /* szerokość popupa */
+}
+
+.leaflet-popup-content {
+  width: 480px;         /* realna szerokość treści */
+  white-space: normal; /* zawijanie tekstu */
+  line-height: 1.5;
+}
+
+.leaflet-popup-tip {
+  background: white;
+}
+h1 {
+  letter-spacing: 0.3px;
+}
+h2 {
+  letter-spacing: 0.3px;
+}
+h3 {
+  letter-spacing: 0.3px;
+}
+#logo {
+  position: fixed;
+  top: 15px;
+  right: 15px;
+  height: 60px;
+  z-index: 1000;
+  background: white;
+  padding: 6px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+</style>
+</head>
+
+<body>
+<img src="https://upload.wikimedia.org/wikipedia/commons/a/ab/Logo_TV_example.svg" id="logo">
+
+
+<h1> Projekt Rady Młodzieżowej przy Parlamentarnym Zespole ds. młodzieży </h1>
+<h2> Interaktywna Mapa Wizytówek Radnych </h2>
+
+
+<input
+  type="text"
+  id="search"
+  placeholder="Szukaj: nazwa, miasto lub województwo"
+  oninput="searchPoints()"
+  autocomplete="off"
+/>
+
+<ul id="results"></ul>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+// ================= MAPA =================
+const map = L.map('map', {
+  center: [52.1, 19.4],
+  zoom: 6,
+  maxBounds: [[49, 14], [55.5, 24.5]],
+  maxBoundsViscosity: 1.0
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+// ================= WOJEWÓDZTWA =================
+fetch('https://raw.githubusercontent.com/ppatrzyk/polska-geojson/master/wojewodztwa/wojewodztwa-medium.geojson')
+.then(res => res.json())
+.then(data => {
+  L.geoJSON(data, {
+    style: {
+      color: '#444',
+      weight: 1,
+      fillOpacity: 0
+    }
+  }).addTo(map);
+});
+
+// ================= KOLORY WOJEWÓDZTW =================
+const wojColors = {
+  dolnośląskie: "#911eb4",
+  kujawsko_pomorskie: "#42d4f4",
+  lubelskie: "#f032e6",
+  lubuskie: "#3cb44b",
+  łódzkie: "#46f0f0",
+  małopolskie: "#3cb44b",
+  mazowieckie: "#e6194b",
+  opolskie: "#bfef45",
+  podkarpackie: "#bcf60c",
+  podlaskie: "#469990",
+  pomorskie: "#f58231",
+  śląskie: "#ffe119",
+  świętokrzyskie: "#fabed4",
+  warmińsko_mazurskie: "#4363d8",
+  wielkopolskie: "#4363d8",
+  zachodniopomorskie: "#fabebe"
+};
+
+function shadeColor(hex, city) {
+  let hash = 0;
+  for (let i = 0; i < city.length; i++) {
+    hash = city.charCodeAt(i) + ((hash << 5) - hash);
+  }
+
+  const amount = (Math.abs(hash) % 40) - 20; // -20 do +20
+
+  let col = hex.replace('#', '');
+  let num = parseInt(col, 16);
+
+  let r = (num >> 16) + amount;
+  let g = ((num >> 8) & 0x00FF) + amount;
+  let b = (num & 0x0000FF) + amount;
+
+  r = Math.max(Math.min(255, r), 0);
+  g = Math.max(Math.min(255, g), 0);
+  b = Math.max(Math.min(255, b), 0);
+
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+// ================= IKONA =================
+function createPinIcon(color) {
+  return L.divIcon({
+    className: "",
+    html: `
+      <svg width="32" height="32" viewBox="0 0 24 24">
+        <path d="M12 2C8 2 5 5.4 5 9.5C5 14.75 12 22 12 22C12 22 19 14.75 19 9.5C19 5.4 16 2 12 2Z"
+          fill="${color}" stroke="black" stroke-width="1"/>
+        <circle cx="12" cy="10" r="3" fill="white"/>
+      </svg>
+    `,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+popupAnchor: [0, -36]
+  });
+}
+
+// ================= PUNKTY (DODAJESZ KOLEJNE) =================
+const points = [
+{
+  lat: 51.8667,
+  lon: 20.8676,
+  name: "Kamila Wnuk",
+  city: "Grójec",
+  wojewodztwo: "Woj.Mazowieckie",
+  description: "Koordynator ds Integracji i organizacji posiedzeń w Radzie Młodzieżowej",
+ email: "kamilawnuk64@icloud.com",
+phone: "739-095-589",
+}
+
+];
+
+// ================= MARKERY =================
+const markers = [];
+
+points.forEach(p => {
+  const baseColor = wojColors[p.wojewodztwo] || "#000";
+  const color = shadeColor(baseColor, p.city);
+
+  const marker = L.marker([p.lat, p.lon], {
+    icon: createPinIcon(color)
+  }).addTo(map);
+
+  marker.on("click", () => {
+    map.flyTo(marker.getLatLng(), 14, {
+      duration: 2.5
+    });
+  });
+
+marker.bindPopup(`
+  <div style="
+    display:flex;
+    gap:10px;
+    max-width:420px;
+    line-height:1.2;
+  ">
+
+    <img 
+      src="${p.photo || 'https://via.placeholder.com/80'}"
+      style="
+        width:80px;
+        height:100px;
+        object-fit:cover;
+        border-radius:6px;
+        border:1px solid #ccc;
+      "
+    >
+
+    <div style="text-align:left; font-size:13px;">
+      <h3 style="margin:0 0 4px 0; font-size:15px;">
+        ${p.name}
+      </h3>
+
+      <b>${p.city}</b> – ${p.wojewodztwo}<br>
+
+      <span>${p.description}</span>
+
+      <div style="margin-top:4px;">
+        📧 <a href="mailto:${p.email}">${p.email}</a><br>
+        📞 <a href="tel:${p.phone}">${p.phone}</a>
+      </div>
+    </div>
+
+  </div>
+`, {
+  maxWidth: 460
+});
+});
+// ================= WYSZUKIWANIE =================
+function searchPoints() {
+  const input = document.getElementById("search").value.toLowerCase();
+  const results = document.getElementById("results");
+  results.innerHTML = "";
+
+  markers.forEach(({ marker, text }) => {
+    if (text.includes(input)) {
+      map.addLayer(marker);
+
+      const li = document.createElement("li");
+      li.className = "result-item";
+      li.textContent = marker.getPopup().getContent().replace(/<[^>]*>/g, "");
+      li.onclick = () => {
+        map.flyTo(marker.getLatLng(), 13);
+        marker.openPopup();
+      };
+      results.appendChild(li);
+    } else {
+      map.removeLayer(marker);
+    }
+  });
+
+  if (input === "") {
+    markers.forEach(({ marker }) => map.addLayer(marker));
+    results.innerHTML = "";
+  }
+}
+
+</script>
+
+</body>
+</html>
